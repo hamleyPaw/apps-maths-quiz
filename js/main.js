@@ -47,7 +47,7 @@ function quizCard(quiz) {
   const status = [];
   if (attempt && !attempt.finished) {
     const done = (attempt.answers || []).filter((a) => a?.checked).length;
-    status.push(`<span class="pill pill-progress">In progress · ${done}/${quiz.questionCount} done</span>`);
+    status.push(`<span class="pill pill-progress">In progress · ${done}/${quiz.questionCount ?? quiz.generators.length} done</span>`);
   }
   if (best) {
     status.push(`<span class="pill">Best ${best.score}/${best.outOf} (${Math.round(best.pct * 100)}%)</span>`);

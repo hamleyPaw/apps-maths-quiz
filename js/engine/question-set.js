@@ -4,31 +4,57 @@ import { createRng } from './rng.js';
 import { marksFor } from './marking.js';
 
 /*
-A quiz definition looks like this (see js/quizzes/finance/rate-conversion.js):
+A quiz definition (see js/quizzes/finance/compound-interest.js):
 
   {
-    id: 'rate-conversion',        // unique, used in the URL and for saved progress
-    title: 'Interest rate conversion',
+    id: 'compound-interest',      // unique, used in the URL and for saved progress
+    version: 1,                   // bump if a change would break saved attempts
+    title: 'Compound interest',
     area: 'Finance',              // Finance | Statistics | Modelling | Planning
-    section: '18.1',              // textbook section, shown on the card
+    section: '15.1 to 15.4',      // textbook sections, shown on the card
     summary: 'One-line description',
-    questionCount: 6,             // how many questions per set
-    generators: [fnA, fnB],       // each takes rng, returns a question; used in turn
+    intro: '<p>Optional HTML shown above the questions</p>',
+    formulas: '<p>Optional HTML for the "Formulas" panel</p>',
+    causes: { rate: 'Converting the rate', ... },  // optional, names for scheme causes
+    questionCount: 12,            // defaults to the number of generators
+    generators: [fnA, fnB, ...],  // each takes rng and returns a question; used in turn
   }
 
 A generator returns:
 
   {
-    prompt: '<p>HTML question text</p>',
+    topic: '15.1 Compounding interest',   // optional, shown under the heading
+    context: '<p>Shared text for all parts</p>',  // optional
     parts: [
-      { label: '(a)', answer: 0.3434, dp: 4, unit: '%', marks: 1, tol?: 0.01, hint?: '...' },
+      {
+        label: '(a)',                       // optional
+        prompt: '<p>Find ...</p>',
+        kind: 'number',                     // or 'choice' with options: ['Yes', 'No']
+        answer: 3020.0782,                  // exact value (or the option text for choice)
+        dp: 2, unit: '£',                   // '£' goes before the box; anything else after
+        tol: 0.01,                          // optional; default is half a unit in the last place
+        scheme: [                           // one mark per item
+          { text: 'Uses 2500 × 1.032<sup>6</sup>', cause: 'formula' },
+          { text: 'Correct value: £3,020.08', cause: 'answer', auto: true },
+        ],
+        solution: '<p>Worked solution</p>',
+      },
     ],
-    solution: '<p>HTML worked solution</p>',
   }
 
-`answer` is the exact value; marking accepts anything within half a unit of
-the last decimal place asked for (`dp`), unless `tol` is given.
+Items with `auto: true` are ticked by the app when the answer is right. The
+others are working marks the student ticks after reading the model solution.
+A part with no scheme gets `marks` auto-marked items (default 1).
 */
+
+function normalisePart(p) {
+  const kind = p.kind || 'number';
+  const scheme =
+    p.scheme && p.scheme.length
+      ? p.scheme
+      : Array.from({ length: p.marks ?? 1 }, () => ({ text: 'Correct answer', cause: 'answer', auto: true }));
+  return { ...p, kind, scheme };
+}
 
 export function buildQuestionSet(quiz, seed) {
   const rng = createRng(seed);
@@ -36,7 +62,8 @@ export function buildQuestionSet(quiz, seed) {
   const questions = [];
   for (let i = 0; i < count; i++) {
     const gen = quiz.generators[i % quiz.generators.length];
-    const q = gen(rng);
+    const raw = gen(rng);
+    const q = { ...raw, parts: raw.parts.map(normalisePart) };
     questions.push({ ...q, index: i, marks: marksFor(q) });
   }
   return questions;
@@ -44,12 +71,18 @@ export function buildQuestionSet(quiz, seed) {
 
 export function validateQuestion(q) {
   const problems = [];
-  if (!q.prompt) problems.push('missing prompt');
-  if (!q.solution) problems.push('missing solution');
   if (!Array.isArray(q.parts) || q.parts.length === 0) problems.push('no parts');
   (q.parts || []).forEach((p, i) => {
-    if (!Number.isFinite(p.answer)) problems.push(`part ${i}: answer is not a finite number`);
-    if (!(p.marks > 0)) problems.push(`part ${i}: marks must be positive`);
+    if (!p.prompt && !q.context) problems.push(`part ${i}: no prompt`);
+    if (!p.solution) problems.push(`part ${i}: no solution`);
+    if (p.kind === 'choice') {
+      if (!Array.isArray(p.options) || !p.options.includes(p.answer)) {
+        problems.push(`part ${i}: answer is not one of the options`);
+      }
+    } else if (!Number.isFinite(p.answer)) {
+      problems.push(`part ${i}: answer is not a finite number`);
+    }
+    if (!p.scheme.some((s) => s.auto)) problems.push(`part ${i}: no automatically marked item`);
   });
   return problems;
 }

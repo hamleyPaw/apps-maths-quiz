@@ -1,17 +1,25 @@
-// The quiz screen: one question at a time, required working, check, skip,
-// question map, results. All state is saved after every change.
+// The quiz screen: one question at a time. Each part needs typed working before
+// it can be checked; after checking, the student compares their working with
+// the model solution and ticks the working marks they earned. Skip, question
+// map, results with marks lost by cause. State is saved after every change.
 import { buildQuestionSet } from '../engine/question-set.js';
-import { checkPart, workingIsShown, scoreAttempt, MIN_WORKING_LENGTH } from '../engine/marking.js';
-import { load, save, remove, attemptKey, addToHistory } from '../engine/storage.js';
+import {
+  checkPart, workingIsShown, scoreAttempt, questionScore, initialTicks,
+  lostByCause, partMarks, DEFAULT_CAUSES, MIN_WORKING_LENGTH,
+} from '../engine/marking.js';
+import { load, save, remove, attemptKey, historyKey, addToHistory } from '../engine/storage.js';
 import { newSeed } from '../engine/rng.js';
-import { escapeHtml } from '../engine/format.js';
+import { escapeHtml, money } from '../engine/format.js';
+
+const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 const blankAnswer = (q) => ({
-  working: '',
+  work: q.parts.map(() => ''),
   inputs: q.parts.map(() => ''),
   checked: false,
   skipped: false,
   results: [],
+  ticks: [],
 });
 
 function startAttempt(quiz) {
@@ -25,11 +33,28 @@ function startAttempt(quiz) {
   };
 }
 
+export function formatAnswer(part) {
+  if (part.kind === 'choice') return escapeHtml(part.answer);
+  const dp = part.dp ?? 2;
+  if (part.unit === '£') return money(part.answer, dp);
+  const unit = part.unit || '';
+  const sep = unit === '' || unit.startsWith('%') ? '' : ' ';
+  return `${part.answer.toFixed(dp)}${sep}${escapeHtml(unit)}`;
+}
+
+const FEEDBACK = {
+  correct: (ans) => `Correct: <b>${ans}</b>.`,
+  close: (ans) => `Close. The answer is <b>${ans}</b>. Check your rounding: keep the full value in the calculator and round only at the end.`,
+  wrong: (ans) => `Not quite. The answer is <b>${ans}</b>.`,
+  blank: (ans) => `No answer entered. The answer is <b>${ans}</b>.`,
+};
+
 export function renderQuiz(root, quiz) {
   let state = load(attemptKey(quiz.id));
   if (!state || state.quizVersion !== (quiz.version ?? 1)) state = startAttempt(quiz);
   let questions = buildQuestionSet(quiz, state.seed);
   let confirmingNewSet = false;
+  const causes = { ...DEFAULT_CAUSES, ...(quiz.causes || {}) };
 
   const persist = () => save(attemptKey(quiz.id), state);
   const answerFor = (i) => (state.answers[i] ||= blankAnswer(questions[i]));
@@ -41,6 +66,7 @@ export function renderQuiz(root, quiz) {
     confirmingNewSet = false;
     persist();
     draw();
+    window.scrollTo(0, 0);
   }
 
   function goTo(i) {
@@ -62,8 +88,7 @@ export function renderQuiz(root, quiz) {
     return -1;
   }
 
-  function finish() {
-    state.finished = true;
+  function recordHistory() {
     const s = scoreAttempt(questions, state.answers);
     addToHistory(quiz.id, {
       id: state.id,
@@ -72,6 +97,11 @@ export function renderQuiz(root, quiz) {
       outOf: s.outOf,
       skipped: s.skipped + s.unanswered,
     });
+  }
+
+  function finish() {
+    state.finished = true;
+    recordHistory();
     persist();
     draw();
     window.scrollTo(0, 0);
@@ -81,9 +111,9 @@ export function renderQuiz(root, quiz) {
     const a = state.answers[i];
     if (!a) return 'open';
     if (a.checked) {
-      const right = a.results.filter((r) => r.status === 'correct').length;
-      if (right === a.results.length) return 'correct';
-      return right > 0 ? 'partial' : 'wrong';
+      const got = questionScore(questions[i], a);
+      if (got === questions[i].marks) return 'correct';
+      return got > 0 ? 'partial' : 'wrong';
     }
     return a.skipped ? 'skipped' : 'open';
   }
@@ -100,9 +130,18 @@ export function renderQuiz(root, quiz) {
       .join('')}</nav>`;
   }
 
+  function headHtml(suffix = '') {
+    return `<div class="quiz-head">
+        <a href="#/" class="back">← All quizzes</a>
+        <h1>${escapeHtml(quiz.title)}${suffix}</h1>
+        ${quiz.intro ? `<div class="quiz-intro muted">${quiz.intro}</div>` : ''}
+        ${quiz.formulas ? `<details class="formulas"><summary>Formulas</summary>${quiz.formulas}</details>` : ''}
+      </div>`;
+  }
+
   function newSetButton() {
     return `<button type="button" class="btn btn-ghost" data-action="new-set">
-      ${confirmingNewSet ? 'Sure? This clears this set' : 'New set'}</button>`;
+      ${confirmingNewSet ? 'Sure? This clears this set' : 'New set (new numbers)'}</button>`;
   }
 
   function draw() {
@@ -110,67 +149,83 @@ export function renderQuiz(root, quiz) {
     else drawQuestion();
   }
 
+  function answerInputHtml(p, j, a, locked) {
+    if (p.kind === 'choice') {
+      return `<div class="choices" role="radiogroup" aria-label="Answer ${escapeHtml(p.label || '')}">
+        ${p.options.map((o, k) => `<label class="choice">
+            <input type="radio" name="choice-${j}" id="ans-${j}-${k}" data-choice="${j}" value="${escapeHtml(o)}"
+              ${a.inputs[j] === o ? 'checked' : ''} ${locked ? 'disabled' : ''}> ${escapeHtml(o)}</label>`).join('')}
+      </div>`;
+    }
+    const before = p.unit === '£' ? '<span class="unit">£</span>' : '';
+    const after = p.unit && p.unit !== '£' ? `<span class="unit">${escapeHtml(p.unit)}</span>` : '';
+    return `<div class="answer-row">
+        ${before}<input id="ans-${j}" data-part="${j}" type="text" inputmode="decimal" autocomplete="off"
+          aria-label="Your answer" value="${escapeHtml(a.inputs[j])}" ${locked ? 'disabled' : ''}>${after}
+      </div>`;
+  }
+
+  function partHtml(q, p, j, a) {
+    const locked = a.checked;
+    const r = a.results[j];
+    const multi = q.parts.length > 1;
+    const marks = partMarks(p);
+    let h = `<section class="part ${r ? 'part-' + r.status : ''}">`;
+    if (multi || p.label) h += `<div class="part-label">${escapeHtml(p.label || '')} · ${plural(marks, 'mark')}</div>`;
+    if (p.prompt) h += `<div class="part-prompt">${p.prompt}</div>`;
+    h += `<label for="work-${j}" class="working-label">Working <span class="muted">(required)</span></label>
+      <textarea id="work-${j}" data-work="${j}" rows="3" spellcheck="false"
+        placeholder="Type the calculation you would key into your calculator"
+        ${locked ? 'disabled' : ''}>${escapeHtml(a.work[j])}</textarea>`;
+    h += answerInputHtml(p, j, a, locked);
+
+    if (r) {
+      const cls = r.status === 'correct' ? 'good' : r.status === 'close' ? 'warn' : 'bad';
+      const ticks = a.ticks[j] || [];
+      h += `<div class="fb fb-${cls}" role="status">${FEEDBACK[r.status](formatAnswer(p))}</div>
+        <div class="solution"><b>Model solution</b>${p.solution}</div>
+        <p class="hint">Compare your working with the solution, then tick the marks you earned.</p>
+        <ul class="scheme">${p.scheme.map((item, k) => {
+          const id = `tick-${j}-${k}`;
+          return item.auto
+            ? `<li><input type="checkbox" id="${id}" disabled ${ticks[k] ? 'checked' : ''}>
+                <label for="${id}">${item.text} <span class="auto">marked automatically</span></label></li>`
+            : `<li><input type="checkbox" id="${id}" data-tick="${j}" data-item="${k}" ${ticks[k] ? 'checked' : ''}>
+                <label for="${id}">${item.text}</label></li>`;
+        }).join('')}</ul>
+        <div class="part-score">${ticks.filter(Boolean).length} of ${plural(marks, 'mark')}</div>`;
+    }
+    return h + '</section>';
+  }
+
   function drawQuestion() {
     const i = state.current;
     const q = questions[i];
     const a = answerFor(i);
     const last = i === questions.length - 1;
-    const locked = a.checked;
-
-    const partsHtml = q.parts
-      .map((p, j) => {
-        const r = a.results[j];
-        const mark = r ? (r.status === 'correct' ? '✓' : '✗') : '';
-        const before = p.unit === '£' ? '<span class="unit">£</span>' : '';
-        const after = p.unit && p.unit !== '£' ? `<span class="unit">${escapeHtml(p.unit)}</span>` : '';
-        return `<div class="part ${r ? 'part-' + r.status : ''}">
-          <label for="ans-${j}">${escapeHtml(p.label || 'Answer')}
-            <span class="muted">(${p.marks} mark${p.marks === 1 ? '' : 's'})</span></label>
-          <div class="answer-row">
-            ${before}<input id="ans-${j}" data-part="${j}" type="text" inputmode="decimal"
-              autocomplete="off" value="${escapeHtml(a.inputs[j])}" ${locked ? 'disabled' : ''}>${after}
-            <span class="tick" aria-hidden="true">${mark}</span>
-          </div>
-          ${r && r.status === 'wrong' ? `<p class="feedback">Not quite. See the worked solution below.</p>` : ''}
-        </div>`;
-      })
-      .join('');
-
-    const got = a.checked
-      ? a.results.reduce((s, r, j) => s + (r.status === 'correct' ? q.parts[j].marks : 0), 0)
-      : null;
 
     root.innerHTML = `
-      <div class="quiz-head">
-        <a href="#/" class="back">← All quizzes</a>
-        <h1>${escapeHtml(quiz.title)}</h1>
-      </div>
+      ${headHtml()}
       ${mapHtml()}
       <article class="question">
         <h2>Question ${i + 1} of ${questions.length}
-          <span class="muted">· ${q.marks} mark${q.marks === 1 ? '' : 's'}</span>
+          <span class="muted">· ${plural(q.marks, 'mark')}</span>
           ${a.skipped && !a.checked ? '<span class="pill pill-skip">Skipped</span>' : ''}</h2>
-        <div class="prompt">${q.prompt}</div>
+        ${q.topic ? `<div class="topic">${escapeHtml(q.topic)}</div>` : ''}
+        ${q.context ? `<div class="context">${q.context}</div>` : ''}
+        ${q.parts.map((p, j) => partHtml(q, p, j, a)).join('')}
 
-        <label for="working" class="working-label">Your working <span class="muted">(required)</span></label>
-        <textarea id="working" rows="5" placeholder="Type each step, e.g. 1.042^(1/12) − 1 = …"
-          ${locked ? 'disabled' : ''}>${escapeHtml(a.working)}</textarea>
-
-        <div class="parts">${partsHtml}</div>
-
-        <p class="gate muted" id="gate"></p>
-
-        ${a.checked ? `<div class="result-line">${got} / ${q.marks} marks</div>
-          <details class="solution" open><summary>Worked solution</summary>${q.solution}</details>` : ''}
+        <p class="gate muted" id="gate" aria-live="polite"></p>
+        ${a.checked ? `<div class="result-line">Question score: ${questionScore(q, a)} / ${q.marks}</div>` : ''}
 
         <div class="actions">
           <button type="button" class="btn" data-action="prev" ${i === 0 ? 'disabled' : ''}>← Previous</button>
           ${!a.checked ? '<button type="button" class="btn btn-ghost" data-action="skip">Skip</button>' : ''}
-          ${!a.checked ? '<button type="button" class="btn btn-primary" data-action="check" id="check">Check answer</button>' : ''}
-          ${a.checked && !last ? '<button type="button" class="btn btn-primary" data-action="next">Next →</button>' : ''}
-          ${!a.checked && !last ? '<button type="button" class="btn" data-action="next">Next →</button>' : ''}
+          ${!a.checked ? '<button type="button" class="btn btn-primary" data-action="check" id="check">Check answers</button>' : ''}
+          ${!last ? `<button type="button" class="btn ${a.checked ? 'btn-primary' : ''}" data-action="next">Next →</button>` : ''}
           ${last ? '<button type="button" class="btn btn-primary" data-action="finish">Finish</button>' : ''}
         </div>
+        ${!a.checked ? '<p class="hint">Working is required for every part. An answer box can be left empty if you cannot get an answer.</p>' : ''}
       </article>
       <div class="quiz-foot">
         ${!last ? '<button type="button" class="btn btn-ghost" data-action="finish">Finish and see score</button>' : ''}
@@ -184,29 +239,32 @@ export function renderQuiz(root, quiz) {
     const btn = root.querySelector('#check');
     const gate = root.querySelector('#gate');
     if (!btn || !gate) return;
+    const q = questions[state.current];
     const a = answerFor(state.current);
-    const workingOk = workingIsShown(a.working);
-    const allFilled = a.inputs.every((v) => String(v).trim() !== '');
-    btn.disabled = !(workingOk && allFilled);
-    if (!workingOk) gate.textContent = `Type your working first (at least ${MIN_WORKING_LENGTH} characters, including numbers).`;
-    else if (!allFilled) gate.textContent = 'Fill in every answer box.';
-    else gate.textContent = '';
+    const missing = q.parts.findIndex((_, j) => !workingIsShown(a.work[j]));
+    btn.disabled = missing >= 0;
+    if (missing < 0) gate.textContent = '';
+    else {
+      const which = q.parts.length > 1 ? ` for ${q.parts[missing].label || 'each part'}` : '';
+      gate.textContent = `Type your working${which} first (at least ${MIN_WORKING_LENGTH} characters, including numbers).`;
+    }
   }
 
   function check() {
     const i = state.current;
     const q = questions[i];
     const a = answerFor(i);
-    if (!workingIsShown(a.working)) return updateGate();
+    if (q.parts.some((_, j) => !workingIsShown(a.work[j]))) return updateGate();
     const results = q.parts.map((p, j) => checkPart(p, a.inputs[j]));
     const bad = results.findIndex((r) => r.status === 'invalid');
     if (bad >= 0) {
-      const gate = root.querySelector('#gate');
-      gate.textContent = `Answer ${q.parts[bad].label || ''} is not a number. Use digits only, e.g. 1234.56`;
+      root.querySelector('#gate').textContent =
+        `Answer ${q.parts[bad].label || ''} is not a number. Use digits only, for example 1234.56`;
       root.querySelector(`#ans-${bad}`)?.focus();
       return;
     }
     a.results = results;
+    a.ticks = q.parts.map((p, j) => initialTicks(p, results[j]));
     a.checked = true;
     a.skipped = false;
     persist();
@@ -217,35 +275,46 @@ export function renderQuiz(root, quiz) {
     const s = scoreAttempt(questions, state.answers);
     const pct = s.outOf ? Math.round((s.score / s.outOf) * 100) : 0;
     const left = s.skipped + s.unanswered;
-    // First question not yet checked (skipped or never answered), in order.
     const firstOpen = questions.findIndex((_, i) => !state.answers[i]?.checked);
-    const rows = questions
-      .map((q, i) => {
-        const a = state.answers[i];
-        const st = questionState(i);
-        const marks = a?.checked
-          ? `${a.results.reduce((t, r, j) => t + (r.status === 'correct' ? q.parts[j].marks : 0), 0)} / ${q.marks}`
-          : st === 'skipped' ? 'Skipped' : 'Not answered';
-        return `<li><button type="button" class="link" data-goto="${i}">Question ${i + 1}</button>
-          <span class="qstate qstate-${st}">${marks}</span></li>`;
-      })
-      .join('');
+
+    const rows = questions.map((q, i) => {
+      const a = state.answers[i];
+      const st = questionState(i);
+      const marks = a?.checked ? `${questionScore(q, a)} / ${q.marks}` : st === 'skipped' ? 'Skipped' : 'Not answered';
+      return `<tr><td><button type="button" class="link" data-goto="${i}">${i + 1}</button></td>
+        <td>${escapeHtml(q.topic || '')}</td><td class="n qstate-${st}">${marks}</td></tr>`;
+    }).join('');
+
+    const lost = Object.entries(lostByCause(questions, state.answers)).sort((x, y) => y[1] - x[1]);
+    const lostHtml = lost.length
+      ? lost.map(([c, n]) => `<div class="cause"><span>${escapeHtml(causes[c] || c)}</span><span>${plural(n, 'mark')}</span></div>`).join('')
+        + '<p class="hint">Practise the cause at the top of this list first.</p>'
+      : '<p>No marks lost.</p>';
+
+    const history = (load(historyKey(quiz.id)) || []).filter((h) => h.id !== state.id).slice(-8).reverse();
+    const historyHtml = history.length
+      ? `<h3>Earlier attempts on this device</h3>${history.map((h) =>
+          `<div class="cause"><span>${new Date(h.date).toLocaleDateString('en-GB')}</span><span>${h.score} / ${h.outOf}</span></div>`).join('')}`
+      : '';
 
     root.innerHTML = `
-      <div class="quiz-head">
-        <a href="#/" class="back">← All quizzes</a>
-        <h1>${escapeHtml(quiz.title)}: results</h1>
-      </div>
+      ${headHtml(': results')}
       ${mapHtml()}
       <section class="results">
         <p class="big-score">${s.score} / ${s.outOf} <span class="muted">${s.outOf ? `(${pct}%)` : ''}</span></p>
-        <p class="muted">${left ? `${left} question${left === 1 ? '' : 's'} skipped or not answered, left out of the score.` : 'Every question answered.'}</p>
-        <ol class="result-list">${rows}</ol>
+        <p class="muted">${left ? `${plural(left, 'question')} skipped or not answered, left out of the score.` : 'Every question answered.'}</p>
+        <h3>By question</h3>
+        <div class="table-wrap"><table class="t"><thead><tr><th>Q</th><th>Topic</th><th class="n">Marks</th></tr></thead>
+          <tbody>${rows}</tbody></table></div>
+        <h3>Where marks were lost</h3>
+        ${lostHtml}
+        ${historyHtml}
         <div class="actions">
           ${firstOpen >= 0 ? `<button type="button" class="btn btn-primary" data-goto="${firstOpen}">Answer the remaining questions</button>` : ''}
           ${newSetButton()}
           <a class="btn" href="#/">All quizzes</a>
         </div>
+        <p class="fine">Questions and mark allocations are written for revision and are not SQA material.</p>
       </section>`;
   }
 
@@ -265,8 +334,7 @@ export function renderQuiz(root, quiz) {
         answerFor(i).skipped = true;
         persist();
         const n = nextOpen(i);
-        if (n >= 0) return goTo(n);
-        return finish();
+        return n >= 0 ? goTo(n) : finish();
       }
       case 'check':
         return check();
@@ -281,12 +349,30 @@ export function renderQuiz(root, quiz) {
   };
 
   root.oninput = (e) => {
+    const t = e.target;
     const a = answerFor(state.current);
-    if (e.target.id === 'working') a.working = e.target.value;
-    else if (e.target.dataset.part != null) a.inputs[Number(e.target.dataset.part)] = e.target.value;
+    if (t.dataset.work != null) a.work[Number(t.dataset.work)] = t.value;
+    else if (t.dataset.part != null) a.inputs[Number(t.dataset.part)] = t.value;
     else return;
     persist();
     updateGate();
+  };
+
+  root.onchange = (e) => {
+    const t = e.target;
+    const a = answerFor(state.current);
+    if (t.dataset.choice != null) {
+      a.inputs[Number(t.dataset.choice)] = t.value;
+      persist();
+    } else if (t.dataset.tick != null) {
+      const j = Number(t.dataset.tick);
+      a.ticks[j][Number(t.dataset.item)] = t.checked;
+      persist();
+      const y = window.scrollY;
+      draw();
+      window.scrollTo(0, y);
+      root.querySelector(`#${t.id}`)?.focus();
+    }
   };
 
   root.onkeydown = (e) => {

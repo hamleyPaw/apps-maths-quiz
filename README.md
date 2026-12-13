@@ -6,8 +6,9 @@ Plain HTML, CSS and JavaScript: no build step and nothing to install to run it.
 ## What it does
 
 - Each quiz makes a **new set of numbers** every time ("New set").
-- The student must **type their working** before an answer can be checked.
-- Answers are marked with sensible rounding tolerance; a **worked solution** appears after checking.
+- The student must **type their working** for every part before answers can be checked.
+- After checking, the student compares their working with the **model solution** and ticks the working marks they earned. Answer marks are ticked automatically.
+- Answers are marked with sensible rounding tolerance, with a \"close: check your rounding\" message for near misses.
 - Questions can be **skipped** and returned to from the question map or results page. Skipped questions are left out of the score.
 - **Progress is saved in the browser** (localStorage), so closing the tab doesn't lose an attempt. Best scores show on the home page.
 
@@ -50,21 +51,13 @@ tests/                     node:test tests
 
 ## Adding a quiz
 
-1. Copy `js/quizzes/finance/rate-conversion.js` to a new file and change the `id`, `title`, `section`, `summary`.
-2. Write one generator function per question type. Each takes `rng` and returns:
-   ```js
-   {
-     prompt: '<p>Question text (HTML)</p>',
-     parts: [{ label: '(a)', answer: 123.456, dp: 2, unit: '£', marks: 2 }],
-     solution: '<p>Worked solution (HTML)</p>',
-   }
-   ```
-   `answer` is the exact value. Marking accepts anything within half a unit of the last decimal place asked for (`dp`), or within `tol` if given.
-   Use `rng.int`, `rng.step`, `rng.pick` for random values so a set can be rebuilt from its seed.
-3. Import it in `js/quizzes/index.js` and add it to `QUIZZES`.
-4. Run `npm test`.
+1. Copy a quiz file in `js/quizzes/finance/` (for example `compound-interest.js`) and change `id`, `title`, `section`, `summary`.
+2. Write one generator function per question. Each takes `rng` and returns a question with one or more parts. Each part has a `prompt`, an exact `answer` (or `kind: 'choice'` with `options`), `dp` and `unit`, a `solution`, and a mark `scheme`: one item per mark. Items with `auto: true` are ticked by the app when the answer is right; the others are working marks the student ticks after reading the model solution. Each item has a `cause` (rate, periods, formula, interpret, answer) for the "where marks were lost" list. The full format is described at the top of `js/engine/question-set.js`.
+3. Use `rng.int`, `rng.step`, `rng.pick` for random values, and the shared formulas in `js/quizzes/finance/finance-math.js`.
+4. Import it in `js/quizzes/index.js` and add it to `QUIZZES`.
+5. Run `npm test`.
 
-If you change a quiz's questions in a way that breaks saved attempts, add or bump `version: 2` on the quiz; saved attempts for the old version are then started fresh.
+If you change a quiz so that saved attempts no longer fit, bump its `version`; saved attempts for the old version start fresh.
 
 ## Notes
 
