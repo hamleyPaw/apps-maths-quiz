@@ -8,7 +8,7 @@ Plain HTML, CSS and JavaScript: no build step and nothing to install to run it.
 - Each quiz makes a **new set of numbers** every time ("New set").
 - The student must **type their working** for every part before answers can be checked.
 - After checking, the student compares their working with the **model solution** and ticks the working marks they earned. Answer marks are ticked automatically.
-- Answers are marked with sensible rounding tolerance, with a \"close: check your rounding\" message for near misses.
+- Answers are marked with sensible rounding tolerance, with a "close: check your rounding" message for near misses.
 - Questions can be **skipped** and returned to from the question map or results page. Skipped questions are left out of the score.
 - **Progress is saved in the browser** (localStorage), so closing the tab doesn't lose an attempt. Best scores show on the home page.
 
