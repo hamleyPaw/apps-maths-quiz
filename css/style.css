@@ -1,0 +1,137 @@
+:root {
+  --bg: #f6f5f2;
+  --surface: #ffffff;
+  --text: #1d1d1f;
+  --muted: #66666e;
+  --border: #dcdad5;
+  --accent: #1f4e8c;
+  --accent-ink: #ffffff;
+  --good: #1d7a46;
+  --good-bg: #e5f4ea;
+  --bad: #b3261e;
+  --bad-bg: #fbe9e7;
+  --warn: #8a5a00;
+  --warn-bg: #fdf1d8;
+  --radius: 10px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--text);
+  background: var(--bg);
+  line-height: 1.5;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #141416;
+    --surface: #1e1e22;
+    --text: #ececef;
+    --muted: #a0a0a8;
+    --border: #36363c;
+    --accent: #7fa8e6;
+    --accent-ink: #0d1a2d;
+    --good: #6fcf97;
+    --good-bg: #16301f;
+    --bad: #f28b82;
+    --bad-bg: #3a1a18;
+    --warn: #f2c46b;
+    --warn-bg: #3a2c10;
+  }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; min-height: 100vh; display: flex; flex-direction: column; }
+main { flex: 1; width: 100%; max-width: 760px; margin: 0 auto; padding: 1rem; outline: none; }
+a { color: var(--accent); }
+h1 { font-size: 1.4rem; margin: 0.25rem 0 0.75rem; }
+h2 { font-size: 1.1rem; margin: 0 0 0.75rem; }
+.muted { color: var(--muted); font-weight: normal; }
+
+.site-header { background: var(--surface); border-bottom: 1px solid var(--border); padding: 0.75rem 1rem; }
+.brand { font-weight: 700; text-decoration: none; color: var(--text); }
+.brand span { color: var(--accent); }
+.site-footer { text-align: center; color: var(--muted); font-size: 0.85rem; padding: 1.5rem 1rem; }
+
+.intro { color: var(--muted); }
+.notice { background: var(--warn-bg); color: var(--warn); padding: 0.6rem 0.8rem; border-radius: var(--radius); }
+
+/* Home */
+.area { margin: 1.5rem 0; }
+.cards { display: grid; gap: 0.75rem; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); }
+.card {
+  display: flex; flex-direction: column; gap: 0.2rem;
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 0.9rem 1rem; text-decoration: none; color: var(--text);
+}
+.card:hover, .card:focus-visible { border-color: var(--accent); }
+.card-section { font-size: 0.8rem; color: var(--muted); }
+.card-title { font-weight: 650; }
+.card-summary { font-size: 0.9rem; color: var(--muted); }
+.card-status { margin-top: 0.4rem; display: flex; flex-wrap: wrap; gap: 0.3rem; }
+.pill { font-size: 0.75rem; padding: 0.1rem 0.5rem; border-radius: 999px; background: var(--bg); border: 1px solid var(--border); }
+.pill-progress { background: var(--warn-bg); color: var(--warn); border-color: transparent; }
+.pill-skip { background: var(--warn-bg); color: var(--warn); border-color: transparent; margin-left: 0.4rem; vertical-align: middle; }
+
+/* Quiz */
+.back { font-size: 0.9rem; text-decoration: none; }
+.qmap { display: flex; flex-wrap: wrap; gap: 0.4rem; margin-bottom: 1rem; }
+.qdot {
+  width: 2.2rem; height: 2.2rem; border-radius: 50%; border: 1px solid var(--border);
+  background: var(--surface); color: var(--text); font: inherit; font-size: 0.9rem; cursor: pointer;
+}
+.qdot-correct { background: var(--good-bg); color: var(--good); border-color: var(--good); }
+.qdot-partial { background: var(--warn-bg); color: var(--warn); border-color: var(--warn); }
+.qdot-wrong { background: var(--bad-bg); color: var(--bad); border-color: var(--bad); }
+.qdot-skipped { border-style: dashed; border-color: var(--warn); color: var(--warn); }
+.qdot-current { outline: 3px solid var(--accent); outline-offset: 1px; }
+
+.question, .results {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius); padding: 1rem 1.1rem;
+}
+.prompt { margin-bottom: 1rem; }
+.prompt p { margin: 0 0 0.6rem; }
+
+.working-label { display: block; font-weight: 600; margin-bottom: 0.3rem; }
+textarea, input[type="text"] {
+  font: inherit; color: var(--text); background: var(--bg);
+  border: 1px solid var(--border); border-radius: 8px; padding: 0.5rem 0.6rem; width: 100%;
+}
+textarea { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.95rem; resize: vertical; }
+textarea:focus, input:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: var(--accent); }
+textarea:disabled, input:disabled { opacity: 0.85; }
+
+.parts { display: grid; gap: 0.8rem; margin-top: 1rem; }
+.part label { display: block; font-weight: 600; margin-bottom: 0.25rem; }
+.answer-row { display: flex; align-items: center; gap: 0.4rem; max-width: 20rem; }
+.answer-row input { flex: 1; }
+.unit { color: var(--muted); font-weight: 600; }
+.tick { width: 1.5rem; font-size: 1.2rem; font-weight: 700; }
+.part-correct .tick { color: var(--good); }
+.part-wrong .tick { color: var(--bad); }
+.part-correct input { border-color: var(--good); background: var(--good-bg); }
+.part-wrong input { border-color: var(--bad); background: var(--bad-bg); }
+.feedback { color: var(--bad); font-size: 0.9rem; margin: 0.25rem 0 0; }
+
+.gate { min-height: 1.5em; font-size: 0.9rem; margin: 0.75rem 0 0; }
+.result-line { font-weight: 700; margin-top: 0.5rem; }
+.solution { margin-top: 0.75rem; background: var(--bg); border-radius: 8px; padding: 0.6rem 0.8rem; }
+.solution summary { cursor: pointer; font-weight: 600; }
+.solution p { margin: 0.4rem 0; }
+
+.actions { display: flex; flex-wrap: wrap; gap: 0.5rem; margin-top: 1rem; }
+.quiz-foot { display: flex; flex-wrap: wrap; gap: 0.5rem; justify-content: flex-end; margin-top: 0.75rem; }
+.btn {
+  font: inherit; font-size: 0.95rem; padding: 0.55rem 1rem; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--surface); color: var(--text); text-decoration: none;
+  display: inline-flex; align-items: center;
+}
+.btn:disabled { opacity: 0.45; cursor: not-allowed; }
+.btn-primary { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+.btn-ghost { background: transparent; }
+
+/* Results */
+.big-score { font-size: 2rem; font-weight: 700; margin: 0; }
+.result-list { padding-left: 0; list-style: none; margin: 1rem 0; }
+.result-list li { display: flex; justify-content: space-between; padding: 0.4rem 0; border-bottom: 1px solid var(--border); }
+.link { background: none; border: none; padding: 0; font: inherit; color: var(--accent); cursor: pointer; text-decoration: underline; }
+.qstate-correct { color: var(--good); }
+.qstate-partial, .qstate-skipped, .qstate-open { color: var(--warn); }
+.qstate-wrong { color: var(--bad); }
