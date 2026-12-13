@@ -1,3 +1,5 @@
+import { markSchedule, scheduleTicks } from './schedule.js';
+
 // Reading typed answers, deciding whether they are right, and adding up marks.
 //
 // Marks come from each part's mark scheme: a list of items, each worth one mark.
@@ -37,7 +39,9 @@ export function toleranceFor(part) {
 
 // status: 'correct' | 'close' (within ten times the tolerance: a rounding slip)
 //       | 'wrong' | 'blank' | 'invalid' (typed something that is not a number)
+// Schedule grids return 'correct' | 'partial' | 'wrong' | 'invalid' with per-cell detail.
 export function checkPart(part, input) {
+  if (part.kind === 'schedule') return markSchedule(part, input || {});
   const raw = input == null ? '' : String(input).trim();
   if (raw === '') return { status: 'blank', value: null };
   if (part.kind === 'choice') {
@@ -66,6 +70,7 @@ export const marksFor = (question) => question.parts.reduce((s, p) => s + partMa
 
 // Ticks straight after checking: auto items follow the answer, working items start unticked.
 export function initialTicks(part, result) {
+  if (part.kind === 'schedule') return scheduleTicks(part, result);
   return part.scheme.map((item) => Boolean(item.auto) && result.status === 'correct');
 }
 

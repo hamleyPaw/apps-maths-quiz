@@ -176,3 +176,40 @@ table.t th, table.t td { text-align: left; padding: 0.4rem 0.3rem; border-bottom
 table.t .n { text-align: right; white-space: nowrap; }
 .cause { display: flex; justify-content: space-between; gap: 1rem; padding: 0.35rem 0; border-bottom: 1px solid var(--border); font-size: 0.95rem; }
 .fine { font-size: 0.8rem; color: var(--muted); margin-top: 1.2rem; }
+
+/* Repayment schedule grids */
+main.wide { max-width: 1040px; }
+.gridwrap { margin-top: 0.75rem; }
+table.grid { border-collapse: collapse; width: 100%; table-layout: fixed; font-size: 0.93rem; }
+table.grid th, table.grid td { border: 1px solid var(--border); padding: 0.4rem; vertical-align: top; text-align: left; }
+table.grid th { font-weight: 600; background: var(--bg); }
+table.grid td.k { font-weight: 600; width: 5rem; }
+table.grid th:first-child { width: 5rem; }
+table.grid td.na { background: var(--border); opacity: 0.5; }
+table.grid td.giv { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; vertical-align: middle; white-space: nowrap; }
+.cell input { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; font-size: 0.88rem; width: 100%; min-width: 0; padding: 0.4rem 0.45rem; }
+.cell input.r { font-weight: 600; }
+.cell input:disabled { opacity: 1; }
+.cell input.good { border-color: var(--good); background: var(--good-bg); }
+.cell input.ft { border-color: var(--warn); background: var(--warn-bg); }
+.cell input.bad { border-color: var(--bad); background: var(--bad-bg); }
+.cell input.err { border-color: var(--bad); outline: 2px solid var(--bad); }
+.cell .sub { font-size: 0.7rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; margin: 0.15rem 0; }
+.cell .res { font-size: 0.8rem; margin: 0.15rem 0 0.35rem; overflow-wrap: anywhere; }
+.cell .res.good { color: var(--good); }
+.cell .res.ft { color: var(--warn); }
+.cell .res.bad { color: var(--bad); }
+.legend { font-size: 0.85rem; color: var(--muted); margin-top: 0.5rem; }
+.legend code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+@media (max-width: 760px) {
+  table.grid, table.grid tbody, table.grid tr, table.grid td { display: block; width: 100%; }
+  table.grid thead { display: none; }
+  table.grid tr { border: 1px solid var(--border); border-radius: 8px; margin: 0.6rem 0; padding: 0.4rem 0.7rem; }
+  table.grid td { border: 0; padding: 0.3rem 0; }
+  table.grid td[data-label]::before { content: attr(data-label); display: block; font-size: 0.75rem; color: var(--muted); margin-bottom: 0.15rem; }
+  table.grid td.k { width: 100%; }
+  table.grid td.k::before { content: attr(data-label) " "; display: inline; }
+  table.grid td.na { display: none; }
+  table.grid td.giv { white-space: normal; }
+  table.grid td.giv::before { font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+}

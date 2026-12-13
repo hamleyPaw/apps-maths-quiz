@@ -74,11 +74,13 @@ export function validateQuestion(q) {
   if (!Array.isArray(q.parts) || q.parts.length === 0) problems.push('no parts');
   (q.parts || []).forEach((p, i) => {
     if (!p.prompt && !q.context) problems.push(`part ${i}: no prompt`);
-    if (!p.solution) problems.push(`part ${i}: no solution`);
+    if (!p.solution && p.kind !== 'schedule') problems.push(`part ${i}: no solution`);
     if (p.kind === 'choice') {
       if (!Array.isArray(p.options) || !p.options.includes(p.answer)) {
         problems.push(`part ${i}: answer is not one of the options`);
       }
+    } else if (p.kind === 'schedule') {
+      if (!p.cells?.length) problems.push(`part ${i}: schedule has no cells`);
     } else if (!Number.isFinite(p.answer)) {
       problems.push(`part ${i}: answer is not a finite number`);
     }

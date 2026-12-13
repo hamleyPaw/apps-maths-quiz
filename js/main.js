@@ -24,6 +24,7 @@ function route() {
 
 function renderHome(message) {
   document.title = 'Higher Apps of Maths Quizzes';
+  app.classList.remove('wide');
   const sections = AREAS.map((area) => {
     const quizzes = QUIZZES.filter((q) => q.area === area);
     const cards = quizzes.length

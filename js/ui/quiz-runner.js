@@ -10,12 +10,13 @@ import {
 import { load, save, remove, attemptKey, historyKey, addToHistory } from '../engine/storage.js';
 import { newSeed } from '../engine/rng.js';
 import { escapeHtml, money } from '../engine/format.js';
+import { gridHtml, scheduleSolutionHtml } from './schedule-grid.js';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 const blankAnswer = (q) => ({
   work: q.parts.map(() => ''),
-  inputs: q.parts.map(() => ''),
+  inputs: q.parts.map((p) => (p.kind === 'schedule' ? {} : '')),
   checked: false,
   skipped: false,
   results: [],
@@ -54,6 +55,8 @@ export function renderQuiz(root, quiz) {
   if (!state || state.quizVersion !== (quiz.version ?? 1)) state = startAttempt(quiz);
   let questions = buildQuestionSet(quiz, state.seed);
   let confirmingNewSet = false;
+  let gridErrors = {}; // part index -> cell errors from the last Check attempt
+  root.classList.toggle('wide', Boolean(quiz.wide));
   const causes = { ...DEFAULT_CAUSES, ...(quiz.causes || {}) };
 
   const persist = () => save(attemptKey(quiz.id), state);
@@ -71,6 +74,7 @@ export function renderQuiz(root, quiz) {
 
   function goTo(i) {
     state.current = Math.max(0, Math.min(questions.length - 1, i));
+    gridErrors = {};
     state.finished = false;
     confirmingNewSet = false;
     persist();
@@ -173,9 +177,18 @@ export function renderQuiz(root, quiz) {
     let h = `<section class="part ${r ? 'part-' + r.status : ''}">`;
     if (multi || p.label) h += `<div class="part-label">${escapeHtml(p.label || '')} · ${plural(marks, 'mark')}</div>`;
     if (p.prompt) h += `<div class="part-prompt">${p.prompt}</div>`;
-    h += `<label for="work-${j}" class="working-label">Working <span class="muted">(required)</span></label>
+    if (p.kind === 'schedule') {
+      h += gridHtml(p, j, a.inputs[j], r, gridErrors[j], locked);
+      if (r) {
+        const got = (a.ticks[j] || []).filter(Boolean).length;
+        h += `<div class="part-score">Grid: ${got} of ${plural(marks, 'mark')}</div>
+          <details class="solution" open><summary><b>Model solution</b></summary>${scheduleSolutionHtml(p)}</details>`;
+      }
+      return h + '</section>';
+    }
+    h += `<label for="work-${j}" class="working-label">${escapeHtml(p.workingLabel || 'Working')} <span class="muted">(required)</span></label>
       <textarea id="work-${j}" data-work="${j}" rows="3" spellcheck="false"
-        placeholder="Type the calculation you would key into your calculator"
+        placeholder="${escapeHtml(p.workingPlaceholder || 'Type the calculation you would key into your calculator')}"
         ${locked ? 'disabled' : ''}>${escapeHtml(a.work[j])}</textarea>`;
     h += answerInputHtml(p, j, a, locked);
 
@@ -241,7 +254,7 @@ export function renderQuiz(root, quiz) {
     if (!btn || !gate) return;
     const q = questions[state.current];
     const a = answerFor(state.current);
-    const missing = q.parts.findIndex((_, j) => !workingIsShown(a.work[j]));
+    const missing = q.parts.findIndex((p, j) => p.kind !== 'schedule' && !workingIsShown(a.work[j]));
     btn.disabled = missing >= 0;
     if (missing < 0) gate.textContent = '';
     else {
@@ -254,8 +267,23 @@ export function renderQuiz(root, quiz) {
     const i = state.current;
     const q = questions[i];
     const a = answerFor(i);
-    if (q.parts.some((_, j) => !workingIsShown(a.work[j]))) return updateGate();
+    if (q.parts.some((p, j) => p.kind !== 'schedule' && !workingIsShown(a.work[j]))) return updateGate();
     const results = q.parts.map((p, j) => checkPart(p, a.inputs[j]));
+    const badGrid = q.parts.findIndex((p, j) => p.kind === 'schedule' && results[j].status === 'invalid');
+    if (badGrid >= 0) {
+      gridErrors = {};
+      q.parts.forEach((p, j) => { if (p.kind === 'schedule' && results[j].errors) gridErrors[j] = results[j].errors; });
+      const y = window.scrollY;
+      draw();
+      window.scrollTo(0, y);
+      const [cellId, e] = Object.entries(gridErrors[badGrid])[0];
+      root.querySelector(`#g${badGrid}-${cellId}-${e.work ? 'work' : 'res'}`)?.focus();
+      root.querySelector('#gate').textContent = 'Every cell needs a calculation the page can read in the Working box '
+        + '(such as 5000*(1.04^(1/12)-1) or 220-16.37) and a number in the Result box. Boxes marked in red are empty, '
+        + 'have just a number where a calculation is needed, or could not be read.';
+      return;
+    }
+    gridErrors = {};
     const bad = results.findIndex((r) => r.status === 'invalid');
     if (bad >= 0) {
       root.querySelector('#gate').textContent =
@@ -351,6 +379,12 @@ export function renderQuiz(root, quiz) {
   root.oninput = (e) => {
     const t = e.target;
     const a = answerFor(state.current);
+    if (t.dataset.sched != null) {
+      const cells = (a.inputs[Number(t.dataset.sched)] ||= {});
+      (cells[t.dataset.cell] ||= { work: '', res: '' })[t.dataset.f] = t.value;
+      persist();
+      return;
+    }
     if (t.dataset.work != null) a.work[Number(t.dataset.work)] = t.value;
     else if (t.dataset.part != null) a.inputs[Number(t.dataset.part)] = t.value;
     else return;
@@ -376,6 +410,14 @@ export function renderQuiz(root, quiz) {
   };
 
   root.onkeydown = (e) => {
+    // In a grid, Enter moves to the next box.
+    if (e.key === 'Enter' && e.target.dataset?.sched != null) {
+      e.preventDefault();
+      const boxes = [...root.querySelectorAll('input[data-sched]:not(:disabled)')];
+      const next = boxes[boxes.indexOf(e.target) + 1];
+      if (next) next.focus();
+      return;
+    }
     if (e.key === 'Enter' && e.target.dataset?.part != null) {
       e.preventDefault();
       const btn = root.querySelector('#check');
