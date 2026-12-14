@@ -1,4 +1,5 @@
 import { markSchedule, scheduleTicks } from './schedule.js';
+import { markOutcomes, outcomesTicks } from './outcomes.js';
 
 // Reading typed answers, deciding whether they are right, and adding up marks.
 //
@@ -16,11 +17,17 @@ export const DEFAULT_CAUSES = {
 };
 
 // Turns what the student typed into a number. Accepts "£1,234.56", "0.2466%",
-// " 12 " and a typographic minus. Returns null if it is not a number.
+// " 12 ", a typographic minus and a simple fraction such as "9/25".
+// Returns null if it is not a number.
 export function parseNumber(text) {
   if (text == null) return null;
   const s = String(text).trim().replace(/[£$,%\s]/g, '').replace(/−/g, '-');
   if (s === '') return null;
+  const frac = s.match(/^([-+]?(?:\d+\.?\d*|\.\d+))\/(\d+\.?\d*|\.\d+)$/);
+  if (frac) {
+    const den = Number(frac[2]);
+    return den === 0 ? null : Number(frac[1]) / den;
+  }
   if (!/^[-+]?(\d+\.?\d*|\.\d+)(e[-+]?\d+)?$/i.test(s)) return null;
   return Number(s);
 }
@@ -39,16 +46,19 @@ export function toleranceFor(part) {
 
 // status: 'correct' | 'close' (within ten times the tolerance: a rounding slip)
 //       | 'wrong' | 'blank' | 'invalid' (typed something that is not a number)
-// Schedule grids return 'correct' | 'partial' | 'wrong' | 'invalid' with per-cell detail.
+// Grids (schedule, outcomes) return 'correct' | 'partial' | 'wrong' | 'invalid' with per-cell detail.
 export function checkPart(part, input) {
   if (part.kind === 'schedule') return markSchedule(part, input || {});
+  if (part.kind === 'outcomes') return markOutcomes(part, input || {});
   const raw = input == null ? '' : String(input).trim();
   if (raw === '') return { status: 'blank', value: null };
   if (part.kind === 'choice') {
     return { status: raw === part.answer ? 'correct' : 'wrong', value: raw };
   }
-  const value = parseNumber(raw);
+  let value = parseNumber(raw);
   if (value === null) return { status: 'invalid', value: null };
+  // Probability parts want a decimal, but "30.8%" means 0.308 there.
+  if (part.probability && raw.includes('%')) value /= 100;
   const diff = Math.abs(value - part.answer);
   const tol = toleranceFor(part);
   if (diff <= tol + 1e-9) return { status: 'correct', value };
@@ -59,6 +69,10 @@ export function checkPart(part, input) {
 // Working must be typed before an answer is checked: at least a few characters
 // and at least one number, so a single word cannot get past it.
 export const MIN_WORKING_LENGTH = 6;
+
+// Grid parts (repayment schedules, outcome tables) have working in every cell
+// instead of one working box.
+export const isGrid = (part) => part.kind === 'schedule' || part.kind === 'outcomes';
 
 export function workingIsShown(text) {
   const t = (text || '').trim();
@@ -71,6 +85,7 @@ export const marksFor = (question) => question.parts.reduce((s, p) => s + partMa
 // Ticks straight after checking: auto items follow the answer, working items start unticked.
 export function initialTicks(part, result) {
   if (part.kind === 'schedule') return scheduleTicks(part, result);
+  if (part.kind === 'outcomes') return outcomesTicks(part, result);
   return part.scheme.map((item) => Boolean(item.auto) && result.status === 'correct');
 }
 

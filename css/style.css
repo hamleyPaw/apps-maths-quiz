@@ -201,6 +201,15 @@ table.grid td.giv { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monos
 .cell .res.bad { color: var(--bad); }
 .legend { font-size: 0.85rem; color: var(--muted); margin-top: 0.5rem; }
 .legend code { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+
+/* Tree diagrams and outcome tables (7.1) */
+.tree-diagram { display: block; width: 100%; max-width: 420px; height: auto; margin: 0.5rem 0 0.75rem; color: var(--text, currentColor); }
+table.grid.outcomes th:first-child, table.grid.outcomes td.k { width: 6.5rem; }
+table.grid.outcomes th:last-child { width: 32%; }
+.outcome-names { display: block; font-weight: 400; font-size: 0.75rem; color: var(--muted); }
+.model-table { border-collapse: collapse; margin: 0.4rem 0; font-size: 0.92rem; }
+.model-table th, .model-table td { border: 1px solid var(--border); padding: 0.25rem 0.6rem; text-align: left; }
+.model-table th { font-weight: 600; }
 @media (max-width: 760px) {
   table.grid, table.grid tbody, table.grid tr, table.grid td { display: block; width: 100%; }
   table.grid thead { display: none; }

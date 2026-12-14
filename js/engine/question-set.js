@@ -29,10 +29,13 @@ A generator returns:
       {
         label: '(a)',                       // optional
         prompt: '<p>Find ...</p>',
-        kind: 'number',                     // or 'choice' with options: ['Yes', 'No']
+        kind: 'number',                     // or 'choice' with options: ['Yes', 'No'],
+                                            // or a grid: buildSchedule() (engine/schedule.js)
+                                            // or buildOutcomes() (engine/outcomes.js)
         answer: 3020.0782,                  // exact value (or the option text for choice)
         dp: 2, unit: '£',                   // '£' goes before the box; anything else after
         tol: 0.01,                          // optional; default is half a unit in the last place
+        probability: true,                  // optional; reads "30.8%" as 0.308
         scheme: [                           // one mark per item
           { text: 'Uses 2500 × 1.032<sup>6</sup>', cause: 'formula' },
           { text: 'Correct value: £3,020.08', cause: 'answer', auto: true },
@@ -74,13 +77,14 @@ export function validateQuestion(q) {
   if (!Array.isArray(q.parts) || q.parts.length === 0) problems.push('no parts');
   (q.parts || []).forEach((p, i) => {
     if (!p.prompt && !q.context) problems.push(`part ${i}: no prompt`);
-    if (!p.solution && p.kind !== 'schedule') problems.push(`part ${i}: no solution`);
+    const grid = p.kind === 'schedule' || p.kind === 'outcomes';
+    if (!p.solution && !grid) problems.push(`part ${i}: no solution`);
     if (p.kind === 'choice') {
       if (!Array.isArray(p.options) || !p.options.includes(p.answer)) {
         problems.push(`part ${i}: answer is not one of the options`);
       }
-    } else if (p.kind === 'schedule') {
-      if (!p.cells?.length) problems.push(`part ${i}: schedule has no cells`);
+    } else if (grid) {
+      if (!p.cells?.length) problems.push(`part ${i}: grid has no cells`);
     } else if (!Number.isFinite(p.answer)) {
       problems.push(`part ${i}: answer is not a finite number`);
     }

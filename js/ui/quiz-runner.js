@@ -5,18 +5,19 @@
 import { buildQuestionSet } from '../engine/question-set.js';
 import {
   checkPart, workingIsShown, scoreAttempt, questionScore, initialTicks,
-  lostByCause, partMarks, DEFAULT_CAUSES, MIN_WORKING_LENGTH,
+  lostByCause, partMarks, DEFAULT_CAUSES, MIN_WORKING_LENGTH, isGrid,
 } from '../engine/marking.js';
 import { load, save, remove, attemptKey, historyKey, addToHistory } from '../engine/storage.js';
 import { newSeed } from '../engine/rng.js';
 import { escapeHtml, money } from '../engine/format.js';
 import { gridHtml, scheduleSolutionHtml } from './schedule-grid.js';
+import { outcomeGridHtml, outcomeSolutionHtml } from './outcome-grid.js';
 
 const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 const blankAnswer = (q) => ({
   work: q.parts.map(() => ''),
-  inputs: q.parts.map((p) => (p.kind === 'schedule' ? {} : '')),
+  inputs: q.parts.map((p) => (isGrid(p) ? {} : '')),
   checked: false,
   skipped: false,
   results: [],
@@ -177,12 +178,13 @@ export function renderQuiz(root, quiz) {
     let h = `<section class="part ${r ? 'part-' + r.status : ''}">`;
     if (multi || p.label) h += `<div class="part-label">${escapeHtml(p.label || '')} · ${plural(marks, 'mark')}</div>`;
     if (p.prompt) h += `<div class="part-prompt">${p.prompt}</div>`;
-    if (p.kind === 'schedule') {
-      h += gridHtml(p, j, a.inputs[j], r, gridErrors[j], locked);
+    if (isGrid(p)) {
+      const outcomes = p.kind === 'outcomes';
+      h += (outcomes ? outcomeGridHtml : gridHtml)(p, j, a.inputs[j], r, gridErrors[j], locked);
       if (r) {
         const got = (a.ticks[j] || []).filter(Boolean).length;
         h += `<div class="part-score">Grid: ${got} of ${plural(marks, 'mark')}</div>
-          <details class="solution" open><summary><b>Model solution</b></summary>${scheduleSolutionHtml(p)}</details>`;
+          <details class="solution" open><summary><b>Model solution</b></summary>${(outcomes ? outcomeSolutionHtml : scheduleSolutionHtml)(p)}</details>`;
       }
       return h + '</section>';
     }
@@ -254,7 +256,7 @@ export function renderQuiz(root, quiz) {
     if (!btn || !gate) return;
     const q = questions[state.current];
     const a = answerFor(state.current);
-    const missing = q.parts.findIndex((p, j) => p.kind !== 'schedule' && !workingIsShown(a.work[j]));
+    const missing = q.parts.findIndex((p, j) => !isGrid(p) && !workingIsShown(a.work[j]));
     btn.disabled = missing >= 0;
     if (missing < 0) gate.textContent = '';
     else {
@@ -267,20 +269,24 @@ export function renderQuiz(root, quiz) {
     const i = state.current;
     const q = questions[i];
     const a = answerFor(i);
-    if (q.parts.some((p, j) => p.kind !== 'schedule' && !workingIsShown(a.work[j]))) return updateGate();
+    if (q.parts.some((p, j) => !isGrid(p) && !workingIsShown(a.work[j]))) return updateGate();
     const results = q.parts.map((p, j) => checkPart(p, a.inputs[j]));
-    const badGrid = q.parts.findIndex((p, j) => p.kind === 'schedule' && results[j].status === 'invalid');
+    const badGrid = q.parts.findIndex((p, j) => isGrid(p) && results[j].status === 'invalid');
     if (badGrid >= 0) {
       gridErrors = {};
-      q.parts.forEach((p, j) => { if (p.kind === 'schedule' && results[j].errors) gridErrors[j] = results[j].errors; });
+      q.parts.forEach((p, j) => { if (isGrid(p) && results[j].errors) gridErrors[j] = results[j].errors; });
       const y = window.scrollY;
       draw();
       window.scrollTo(0, y);
       const [cellId, e] = Object.entries(gridErrors[badGrid])[0];
       root.querySelector(`#g${badGrid}-${cellId}-${e.work ? 'work' : 'res'}`)?.focus();
-      root.querySelector('#gate').textContent = 'Every cell needs a calculation the page can read in the Working box '
-        + '(such as 5000*(1.04^(1/12)-1) or 220-16.37) and a number in the Result box. Boxes marked in red are empty, '
-        + 'have just a number where a calculation is needed, or could not be read.';
+      root.querySelector('#gate').textContent = q.parts[badGrid].kind === 'outcomes'
+        ? 'Every row needs a multiplication in the Working box (such as 0.7*0.35) and a probability in the '
+          + 'Probability box (a decimal such as 0.245, or a fraction such as 9/25). Boxes marked in red are empty, '
+          + 'have just a number where a calculation is needed, or could not be read.'
+        : 'Every cell needs a calculation the page can read in the Working box '
+          + '(such as 5000*(1.04^(1/12)-1) or 220-16.37) and a number in the Result box. Boxes marked in red are empty, '
+          + 'have just a number where a calculation is needed, or could not be read.';
       return;
     }
     gridErrors = {};

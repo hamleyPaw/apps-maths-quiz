@@ -6,6 +6,7 @@ import { QUIZZES, AREAS } from '../js/quizzes/index.js';
 import { buildQuestionSet, validateQuestion } from '../js/engine/question-set.js';
 import { checkPart } from '../js/engine/marking.js';
 import { modelInputs } from '../js/engine/schedule.js';
+import { outcomesModelInputs } from '../js/engine/outcomes.js';
 
 test('quiz ids are unique and URL-safe', () => {
   const ids = QUIZZES.map((q) => q.id);
@@ -28,6 +29,12 @@ for (const quiz of QUIZZES) {
         for (const p of q.parts) {
           if (p.kind === 'schedule') {
             assert.equal(checkPart(p, modelInputs(p)).status, 'correct', `seed ${seed} Q${q.index + 1}: model schedule`);
+            continue;
+          }
+          if (p.kind === 'outcomes') {
+            assert.equal(checkPart(p, outcomesModelInputs(p)).status, 'correct', `seed ${seed} Q${q.index + 1}: model outcome table`);
+            const sum = p.rows.reduce((t, r) => t + r.value, 0);
+            assert.ok(Math.abs(sum - 1) < 1e-9, `seed ${seed} Q${q.index + 1}: outcomes add to ${sum}`);
             continue;
           }
           const typed = p.kind === 'choice' ? p.answer : p.answer.toFixed(p.dp ?? 2);
